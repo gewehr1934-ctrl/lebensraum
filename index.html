@@ -923,6 +923,23 @@ function colonyArmyMenu(){const best={};P.filter(p=>isColReg(p)).forEach(p=>{con
   const a=unit(`제${me.armies.filter(a=>a.exp).length+1}식민지군 (${p.n})`,0,true);a.pos=p.c;a.colony=p.n;me.armies.push(a);log(`${a.n} 창설 — 병력을 채우세요 (병력 차출 등)`);ui()}]),['닫기',()=>{}]])}
 const mil11=menus['군사'];menus['군사']=()=>[...mil11(),['식민지군 창설 (식민지에 주둔)',colonyArmyMenu]];
 
+// ===== v12: 서버 저장/복원 =====
+window.lbzSnapshot=()=>{const q=s=>[...s];
+ return JSON.stringify({v:1,my:me.id,turn,pts,home0,over,war:q(war),ally:q(ally),joined:q(joined),colony:q(colony),colonyOf,asked:q(asked),rel,
+  N:JSON.parse(JSON.stringify(N,(k,v)=>k=='mv'||k=='trait'?undefined:v)),
+  P:P.map(p=>[p.o===undefined?null:p.o,+p.g.toFixed(2),p.orig===undefined?'-':p.orig]),
+  C:C.map(c=>({o:c.o===undefined?'-':c.o,g:+c.g.toFixed(2),t:c.trench||0,f:c.fort||0,b:c.build||[],gar:c.gar?c.gar.n:null,pend:c.pend?{a:c.pend.a.n,turn:c.pend.turn}:null,siege:c.siege||null}))})};
+window.lbzRestore=s=>{const d=typeof s=='string'?JSON.parse(s):s;
+ for(const id in d.N)if(N[id])Object.assign(N[id],d.N[id]);
+ const rl=(arr,gens)=>(arr||[]).forEach(a=>{a.mv=null;if(a.cmd)a.cmd=(gens||[]).find(g=>g[0]==a.cmd[0])||null});
+ for(const n of Object.values(N)){rl(n.armies,n.gens);if(n.saved)rl(n.saved.armies,n.saved.gens)}
+ d.P.forEach((v,i)=>{const p=P[i];if(!p)return;p.o=v[0];p.g=v[1];if(v[2]!=='-')p.orig=v[2]});
+ d.C.forEach((v,i)=>{const c=C[i];if(!c)return;if(v.o=='-')delete c.o;else c.o=v.o;c.g=v.g;c.trench=v.t;c.fort=v.f;c.build=v.b;c.siege=v.siege;
+  c.gar=v.gar?me.armies.find(a=>a.n==v.gar)||null:null;if(c.gar)c.gar.at=c.n;c.pend=v.pend?{a:me.armies.find(a=>a.n==v.pend.a),turn:v.pend.turn}:null;if(c.pend&&!c.pend.a)c.pend=null});
+ const fill=(S,a)=>{S.clear();a.forEach(x=>S.add(x))};fill(war,d.war);fill(ally,d.ally);fill(joined,d.joined);fill(colony,d.colony);fill(asked,d.asked);
+ for(const k in colonyOf)delete colonyOf[k];Object.assign(colonyOf,d.colonyOf);for(const k in rel)delete rel[k];Object.assign(rel,d.rel);
+ turn=d.turn;pts=d.pts;home0=d.home0;over=d.over;marches.length=0;sel=null;ui()};
+
 
 // ===== v13: BGM 단일화, 숫자 표기, 전 국가 군 이동 공유, 국경 통과 협상, 식민지 포기 =====
 // --- 배경음악: 한 번에 하나만 재생
@@ -1053,4 +1070,124 @@ function dk13(c){const m=/^#([0-9a-f]{6})$/i.exec(c||'');if(!m)return'#3a4256';c
 if(W){load();$('msg').textContent='총지휘할 국가를 선택하세요.';
  for(const n of Object.values(N)){const b=document.createElement('button');b.innerHTML=n.name+'<br><small>'+TRAIT[n.id].name+': '+TRAIT[n.id].desc+'</small>';b.style.borderLeft='8px solid '+n.col;b.onclick=()=>start(n);$('list').append(b)}styleList()}
 else $('msg').textContent='지도를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침하세요.';
-</script></body></html>
+</script><script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// ★ Google 로그인을 쓰려면 Firebase 콘솔의 웹 앱 설정값을 아래에 붙여 넣으세요. 비워 두면 이 브라우저에만 저장됩니다.
+const LBZ_FIREBASE={apiKey:"AIzaSyBXgh0GbUoVmOBKWsIgHW507E-SKhval-s",authDomain:"fir-61842.firebaseapp.com",projectId:"fir-61842",appId:"1:551479806023:web:23c30ce7e7023638848962"};
+const LIB=(()=>{const cfg=LBZ_FIREBASE,on=!!(cfg.apiKey&&cfg.projectId&&window.firebase);let user=null,db=null;const ls=[];
+ if(on){try{firebase.initializeApp(cfg);db=firebase.firestore();firebase.auth().onAuthStateChanged(u=>{user=u;ls.forEach(f=>f())})}catch(e){console.error(e)}}
+ const get=()=>{try{return JSON.parse(localStorage.getItem('lbz_lib')||'{}')}catch(e){return{}}},set=o=>{try{localStorage.setItem('lbz_lib',JSON.stringify(o))}catch(e){}};
+ const col=()=>db.collection('users').doc(user.uid).collection('servers');
+ return{enabled:on,get user(){return user},onChange:f=>ls.push(f),
+  login:()=>on?firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()):Promise.reject(new Error('no config')),
+  logout:()=>on&&firebase.auth().signOut(),
+  async list(){if(on&&user){const s=await col().orderBy('savedAt','desc').get();return s.docs.map(d=>d.data())}return Object.values(get()).sort((a,b)=>b.savedAt-a.savedAt)},
+  async save(e){if(on&&user)await col().doc(e.code).set(e);else{const o=get();o[e.code]=e;set(o)}},
+  async remove(code){if(on&&user)await col().doc(code).delete();else{const o=get();delete o[code];set(o)}}}})();
+</script>
+
+<script>
+(()=>{
+const PRE='lbz1900-';let peer,isHost=false,host,conns=[],claims={},my,snap={},ready=false;
+const humans=()=>Object.keys(claims).filter(k=>k!==my),clean=s=>String(s).replace(/[<>&"']/g,'').slice(0,30);
+const state=()=>{const s={};P.forEach((p,i)=>{s['p'+i]=[p.o,+p.g.toFixed(1)]});C.forEach((c,i)=>{s['c'+i]=[c.o===undefined?'-':c.o,+c.g.toFixed(1)]});return s};
+function apply(d){for(const k in d){const[o,g]=d[k],v=(k[0]=='p'?P:C)[k.slice(1)];if(!v)continue;v.g=g;if(k[0]=='p')v.o=o;else if(o=='-')delete v.o;else v.o=o;snap[k]=JSON.stringify(d[k])}}
+function send(m){if(isHost)route(m);else host&&host.open&&host.send(m)}
+function route(m){if(m.to&&m.to!==my){conns.find(c=>c.nation==m.to)?.send(m)}else if(m.to){recv(m)}else{conns.forEach(c=>{if(c.nation!==m.from)c.send(m)});if(m.from!==my)recv(m)}}
+const to=(k,type,extra)=>send({type,to:k,from:my,...extra});
+const confirmAsk=(title,text,yes,no)=>ask(title,text,[['수락',yes],['거절',no||(()=>{})]]);
+function lock(){document.querySelectorAll('#list button').forEach((b,i)=>{const id=Object.keys(N)[i];b.disabled=!!claims[id];b.innerHTML=N[id].name+(claims[id]?' (선택됨)':'');b.onclick=()=>isHost?pick(id):host.send({type:'pick',id})})}
+const roster=()=>{conns.forEach(c=>c.send({type:'claims',claims}));if(!my)lock()};
+function pick(id,c){if(claims[id])return;if(c){if(c.nation)return;c.nation=id;claims[id]=1;c.send({type:'picked',id,state:state(),turn,claims});const jt=N[id].name+' 플레이어가 게임에 들어왔습니다.';conns.forEach(v=>{if(v!==c&&v.nation)v.send({type:'notice',t:jt,from:id,kind:'win'})});if(ready)notify(jt,'win')}else{claims[id]=1;begin(id)}roster()}
+function begin(id){my=id;start(N[id]);ready=true;snap={};const s=state();for(const k in s)snap[k]=JSON.stringify(s[k]);
+ if(!isHost){$('next').disabled=true;$('next').textContent='방장이 다음 달 진행'}
+ if(code){const t=document.createElement('b');t.textContent='서버 코드: '+code;$('top').prepend(t);log('서버 코드 '+code+'를 친구에게 알려주세요.')}}
+function monthly(){const hw=humans().filter(k=>war.has(k)),ha=humans().filter(k=>ally.has(k));hw.forEach(k=>war.delete(k));ha.forEach(k=>ally.delete(k));pts=2;nextBase();hw.forEach(k=>war.add(k));ha.forEach(k=>ally.add(k));ui()}
+let nextBase;
+function recv(m){if(ready&&window.v13recv&&window.v13recv(m))return;const n=N[m.from],nm=n?n.name:'';if(m.type=='notice'){if(ready){notify(String(m.t).replace(/[<>&]/g,'').slice(0,140),m.kind);if(m.mv&&m.mv.f&&m.mv.to)addMarch({from:m.mv.f,to:m.mv.to,dur:+m.mv.dur||20,sea:!!m.mv.sea,kind:'enemy',own:m.from})}return}if(ready&&me.exile&&['surReq','peaceReq','war'].includes(m.type))return;
+ if(m.type=='turn'){if(ready)defTurn(m);return}if(m.type=='dturn'){atkResume(m);return}
+ if(m.type=='sync'){apply(m.d);if(n){n.name=clean(m.name)}if(ready){ui();if(!me.exile&&fallen(me.id))lose()}}
+ else if(m.type=='month'&&ready){window.resetMonthTimer&&resetMonthTimer();turn=m.turn-1;const b=$('next');b.disabled=false;monthly();b.disabled=true}
+ else if(m.type=='allyReq')confirmAsk('동맹 제안',nm+'이(가) 동맹을 제안합니다.',()=>{ally.add(m.from);playTheme(m.from);to(m.from,'allyOk')},()=>to(m.from,'msg',{t:'동맹을 거절했습니다.'}));
+ else if(m.type=='allyOk'){ally.add(m.from);playTheme(m.from);war.delete(m.from);log(nm+', 동맹 수락')}
+ else if(m.type=='break'){ally.delete(m.from);log(nm+'이(가) 동맹을 파기')}
+ else if(m.type=='war'){war.add(m.from);ally.delete(m.from);ask('선전포고',nm+'이(가) 선전포고했습니다.',[['확인',()=>{}]]);}
+ else if(m.type=='join'&&N[m.enemy])confirmAsk('참전 요청',nm+'이(가) '+N[m.enemy].name+'과의 전쟁에 참전을 요청합니다.',()=>{war.add(m.enemy);to(m.enemy,'war');to(m.from,'joinOk');to(m.from,'msg',{t:'참전했습니다.'})},()=>to(m.from,'msg',{t:'참전을 거절했습니다.'}));
+ else if(m.type=='joinOk'){joined.add(m.from);notify(nm+'이(가) 참전했습니다.','win')}
+ else if(m.type=='peaceReq')confirmAsk('평화 협상',nm+'이(가) 평화를 제안합니다.',()=>{war.delete(m.from);to(m.from,'peaceOk')});
+ else if(m.type=='peaceOk'){war.delete(m.from);log(nm+'와(과) 평화')}
+ else if(m.type=='req')confirmAsk('지원 요청',nm+'이(가) '+m.label+' 지원을 요청합니다.',()=>{if(!give(m.from,m.res))to(m.from,'msg',{t:'보낼 여유가 없습니다.'})},()=>to(m.from,'msg',{t:'지원을 거절했습니다.'}));
+ else if(m.type=='give'&&ready){if(m.res=='troop')me.armies[0].str+=1;else if(['food','res'].includes(m.res))me[m.res]+=15;log(nm+'의 지원이 도착했습니다.')}
+ else if(m.type=='outcome')outcome(m.L,m.W,m.k)
+ else if(m.type=='surReq')confirmAsk('항복 요청',nm+'이(가) 항복을 요구합니다.',()=>to(m.from,'surOk'))
+ else if(m.type=='surOk'||m.type=='surNow')ask('항복',nm+'이(가) 항복했습니다.',[['확인',()=>chooseKind(m.from)]])
+ else if(m.type=='msg')log(nm+': '+clean(m.t));
+ if(ready&&md.hidden)ui()}
+function give(k,r){if(r=='troop'){const a=me.armies.find(a=>a.str>=1);if(!a)return false;a.str-=1}else{if(me[r]<15)return false;me[r]-=15}to(k,'give',{res:r});log(N[k].name+'에 지원을 보냈습니다.');return true}
+window.mpHost=()=>isHost&&ready;window.mpCode=()=>code;window.mpSend=send;window.mpClient=()=>!isHost&&!!host;window.mpHumans=humans;window.mpTo=to;
+// 플레이어 국가는 AI 대신 상대가 결정
+const ui3=ui;ui=function(){ui3();if(!ready||!sel)return;const k=key(sel);if(!humans().includes(k))return;const s=$('side');
+ const set=(id,f)=>{const b=$(id);if(b&&s.contains(b))b.onclick=()=>{f();ui()}};
+ set('ally',()=>{to(k,'allyReq');asked.add(k);log('동맹 제안을 보냈습니다.')});
+ set('dec',()=>{war.add(k);to(k,'war');log(N[k].name+'에 선전포고');});
+ set('peace',()=>{to(k,'peaceReq');log('평화 제안을 보냈습니다.')});
+ set('break',()=>{ally.delete(k);to(k,'break')});
+ ['troop','food','res'].forEach((r,i)=>set('aid'+i,()=>{if(!give(k,r))log('지원할 물자가 부족합니다.')}))};
+const surrender0=surrender;surrender=k=>{if(humans().includes(k))log(N[k].name+'의 수도권이 무너졌습니다.');else surrender0(k)};
+const ally0=menus['동맹'];
+const allyMenu=()=>{const all=[...ally],hs=all.filter(k=>humans().includes(k));hs.forEach(k=>ally.delete(k));const base=ally0();hs.forEach(k=>ally.add(k));
+ return[...base,...hs.flatMap(k=>[['troop','병력'],['food','식량'],['res','자원']].map(([r,l])=>[`${N[k].name}(플레이어)에 ${l} 요청`,()=>{to(k,'req',{res:r,label:l});log('요청을 보냈습니다.');manage()}]))]};
+menus['동맹']=allyMenu;
+setInterval(()=>{if(wait&&!humans().includes(wait.k)){const b=wait.b;wait=null;md.hidden=true;queue.length=0;log('상대 플레이어가 나가 AI가 대신 대응합니다.');if(!settle(b))aiTurn(b)}if(!ready)return;const s=state(),d={};for(const k in s){const j=JSON.stringify(s[k]);if(snap[k]!==j){d[k]=s[k];snap[k]=j}}if(Object.keys(d).length)send({type:'sync',from:my,d,name:me.name})},700);
+// 플레이어끼리의 턴 주고받기
+let wait=null,bid=0;
+PVP=b=>{const k=b.t.p?own(b.t):b.t.o;if(!humans().includes(k))return false;
+ const w=wait={b,k,id:++bid};const c=C.indexOf(b.t);
+ to(k,'turn',{bid:w.id,c,p:P.indexOf(b.t),m:b.m,str:b.a.str,gen:b.a.cmd[0],g:b.t.g,log:b.log});
+ ask('상대의 차례',N[k].name+'의 대응을 기다리는 중…',[]);return true};
+function defTurn(m){const t=m.c>=0?C[m.c]:P[m.p];if(!t||!N[m.from])return;
+ const reply=(act,add=0)=>to(m.from,'dturn',{bid:m.bid,act,add});
+ ask(`내 차례: ${eName(t)} 방어전`,`${N[m.from].name}의 ${clean(m.gen)} 부대 ${(+m.str).toFixed(1)}만이 공격 중입니다.<br>수비대 ${(+m.g).toFixed(1)}만, 적의 전황 ${Math.round(m.m)}/100`,[
+ ['반격',()=>reply('counter')],['진지 사수',()=>reply('hold')],
+ ...me.armies.filter(a=>a.str>=.4).map(a=>[`증원: ${a.n} 절반`,()=>{const v=a.str/2;a.str-=v;reply('add',v)}]),
+ ['도시를 내주고 후퇴',()=>reply('retreat')]])}
+function atkResume(m){const w=wait;if(!w||w.id!==m.bid||m.from!==w.k)return;wait=null;const b=w.b,add=Math.max(0,+m.add||0);
+ if(m.act=='counter')b.m=clamp(b.m-6-Math.random()*14);else if(m.act=='hold')b.t.g*=1.05;else if(m.act=='add')b.t.g+=add;else if(m.act=='retreat')b.m=100;
+ b.log={counter:'적이 반격했습니다.',hold:'적이 진지를 굳혔습니다.',add:'적 증원군이 도착했습니다.',retreat:'적이 후퇴했습니다.'}[m.act]||'';
+ if(md.innerHTML.includes('상대의 차례'))md.hidden=true;if(!settle(b))round(b);else if(md.hidden)pop()}
+// 로비
+let code='';
+function lobby(){$('list').hidden=true;const l=document.createElement('div');l.innerHTML='<p><button id="mk">서버 만들기</button></p><p><input id="cd" maxlength="6" placeholder="서버 코드 6자리" style="max-width:220px"> <button id="jn">참가</button></p><p><button id="solo">혼자 하기</button></p><div id="acct"></div><div id="lib"></div>';$('start').append(l);$('msg').textContent='서버를 만들거나 코드를 입력하세요.';
+ const open=()=>{l.hidden=true;$('list').hidden=false;$('msg').textContent=(code?'서버 코드: '+code+' · ':'')+'국가를 선택하세요.'};
+ $('solo').onclick=open;
+ const esc=s=>String(s).replace(/[<>&"']/g,'');
+ const renderAcct=()=>{const a=l.querySelector('#acct');if(!a)return;a.innerHTML='';const t=document.createElement('div');t.style.cssText='margin:8px 0;font-size:13px';
+  if(!LIB.enabled){t.textContent='Google 로그인 미설정 — 서버 기록은 이 브라우저에만 저장됩니다.';a.append(t);return}
+  if(LIB.user){t.textContent=esc(LIB.user.displayName||LIB.user.email)+' 님 로그인됨 ';const b=document.createElement('button');b.textContent='로그아웃';b.onclick=()=>LIB.logout();t.append(b)}
+  else{t.textContent='로그인하면 서버 기록이 계정에 저장됩니다. ';const b=document.createElement('button');b.textContent='Google로 로그인';b.onclick=()=>LIB.login().catch(e=>{$('msg').textContent='로그인 실패: '+esc(e&&e.code||e)});t.append(b)}
+  a.append(t)};
+ const renderLib=async()=>{const box=l.querySelector('#lib');if(!box)return;let list=[];try{list=await LIB.list()}catch(e){box.textContent='라이브러리를 불러오지 못했습니다: '+esc(e.code||e);return}
+  box.innerHTML='<div style="margin:6px 0;font-weight:bold">내 서버 라이브러리</div>';if(!list.length){box.innerHTML+='<div style="font-size:13px;opacity:.8">저장된 서버가 없습니다. 서버를 만들면 자동 저장됩니다.</div>';return}
+  list.forEach(e=>{const r=document.createElement('div');r.style.cssText='margin:4px 0;font-size:13px';r.textContent=`${esc(e.code)} · ${esc(e.nationName)} · ${e.turn}개월차 · ${new Date(e.savedAt).toLocaleString()} `;
+   const g=document.createElement('button');g.textContent='이어하기';g.onclick=()=>{l.hidden=true;window.lbzResume(e)};const x=document.createElement('button');x.textContent='삭제';x.onclick=async()=>{await LIB.remove(e.code);renderLib()};r.append(g,x);box.append(r)})};
+ LIB.onChange(()=>{renderAcct();renderLib()});renderAcct();renderLib();
+ const mkSrv=rs=>{if(!window.Peer)return $('msg').textContent='통신 모듈을 불러오지 못했습니다.';code=rs?rs.code:Array.from({length:6},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random()*32|0]).join('');$('msg').textContent='서버 만드는 중…';peer=new Peer(PRE+code);
+  peer.on('open',()=>{isHost=true;open();lock();if(rs){claims[rs.nation]=1;begin(rs.nation);lbzRestore(rs.data);snap={};const s=state();for(const k in s)snap[k]=JSON.stringify(s[k]);roster();log('저장된 서버를 불러왔습니다. (코드 '+code+')')}});peer.on('error',e=>{if(!isHost)$('msg').textContent='서버 생성 실패: '+e.type});
+  peer.on('connection',c=>{c.on('open',()=>{conns.push(c);c.send({type:'claims',claims})});
+   c.on('data',m=>{if(m.type=='pick'){if(N[m.id])pick(m.id,c)}else if(c.nation){m.from=c.nation;if(m.type!='month')route(m)}});
+   c.on('close',()=>{conns=conns.filter(v=>v!=c);if(c.nation){delete claims[c.nation];{const t=N[c.nation].name+' 플레이어가 나갔습니다. AI가 맡습니다.';if(ready)notify(t);conns.forEach(v=>{if(v.nation)v.send({type:'notice',t,from:c.nation})})};roster()}})});
+  const b=$('next'),old=b.onclick;nextBase=old;b.onclick=()=>{if(over)return;if(points()<2)return old();const t=turn;const hw=humans().filter(k=>war.has(k)),ha=humans().filter(k=>ally.has(k));hw.forEach(k=>war.delete(k));ha.forEach(k=>ally.delete(k));old();hw.forEach(k=>war.add(k));ha.forEach(k=>ally.add(k));if(turn>t)send({type:'month',from:my,turn})}};
+ $('mk').onclick=()=>mkSrv();window.lbzResume=mkSrv;
+ $('jn').onclick=()=>{if(!window.Peer)return $('msg').textContent='통신 모듈을 불러오지 못했습니다.';const v=$('cd').value.trim().toUpperCase();if(!v)return;$('msg').textContent='접속 중…';nextBase=$('next').onclick;peer=new Peer();
+  peer.on('error',e=>$('msg').textContent='접속 실패: 코드를 확인하세요. ('+e.type+')');
+  peer.on('open',()=>{host=peer.connect(PRE+v,{reliable:true});
+   host.on('data',m=>{if(m.type=='claims'){claims=m.claims;if(!my){code=v;open();lock()}}else if(m.type=='picked'){claims=m.claims;begin(m.id);apply(m.state);turn=m.turn;ui()}else recv(m)});
+   host.on('close',()=>{ready=false;ask('연결 끊김','방장과의 연결이 끊겼습니다.',[['처음으로',()=>location.reload()]])})})}}
+if(W)lobby();
+let lastSave='';setInterval(async()=>{if(!(isHost&&ready&&code)||me.exile)return;try{const data=window.lbzSnapshot();if(data===lastSave)return;lastSave=data;await LIB.save({code,nation:my,nationName:N[my].name,turn,savedAt:Date.now(),data})}catch(e){console.error('save',e)}},15000);
+})();
+</script>
+</body></html>
