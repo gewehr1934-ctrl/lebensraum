@@ -776,7 +776,7 @@ function seaTest(p){x.setTransform(1,0,0,1,0,0);return !P.some(r=>x.isPointInPat
 function mkMarch(from,to){const n=24,land=[];let w=0;for(let i=0;i<=n;i++){const t=i/n,s=seaTest([from[0]+(to[0]-from[0])*t,from[1]+(to[1]-from[1])*t]);land.push(s);if(s)w++}
  const sea=w/(n+1)>.2;return{from,to,land,sea,dur:Math.max(4,Math.min(100,dist(from,to)*1.1*(sea?1.6:1)))}}
 function addMarch(m){m.t0=Date.now();if(!m.land){const k=mkMarch(m.from,m.to);m.land=k.land;m.sea=k.sea;m.dur=m.dur||k.dur}marches.push(m);return m}
-const mvPos=m=>{const t=Math.min(1,(Date.now()-m.t0)/(m.dur*1000));return[m.from[0]+(m.to[0]-m.from[0])*t,m.from[1]+(m.to[1]-m.from[1])*t,t]};
+const mvPos=m=>{const t=Math.min(1,(Date.now()-m.t0)/(m.dur*1000));if(m.path){if(!m._L){m._L=[0];for(let i=1;i<m.path.length;i++)m._L.push(m._L[i-1]+dist(m.path[i-1],m.path[i]))}const q=alongPts(m.path,m._L,t);return[q[0],q[1],t]}return[m.from[0]+(m.to[0]-m.from[0])*t,m.from[1]+(m.to[1]-m.from[1])*t,t]};
 const capPos=()=>{const c=C.find(c=>c.n==me.cap);return c?c.c:[0,0]};
 const armyPos=a=>{if(a.mv&&marches.includes(a.mv))return mvPos(a.mv).slice(0,2);if(a.at){const c=C.find(c=>c.n==a.at);if(c)return c.c}return a.pos||capPos()};
 function stepMarches(){if(!marches.length)return;const now=Date.now();let any=false;
@@ -853,17 +853,17 @@ const nx9=$('next').onclick;$('next').onclick=()=>{const t=turn;nx9();if(turn==t
 const dr9=draw;draw=function(){dr9();if(!me)return;const w=cv.width,h=cv.height,S=p=>[(p[0]-cam.x)*cam.z+w/2,(p[1]-cam.y)*cam.z+h/2];x.setTransform(1,0,0,1,0,0);
  if(cam.z>=3){x.font='10px serif';x.textAlign='center';x.lineWidth=3;x.strokeStyle='#000b';x.fillStyle='#e8e0c0';
   for(const p of P){if(p.a===p.n||p.area*cam.z*cam.z<700)continue;const[X,Y]=S(p.c);if(X<-50||Y<-20||X>w+50||Y>h+20)continue;x.strokeText(p.n,X,Y+14);x.fillText(p.n,X,Y+14)}}
- x.setLineDash([6,5]);x.lineWidth=2;for(const m of marches){const A=S(m.from),B=S(m.to);x.strokeStyle=m.kind=='enemy'?'#ff6a5a':'#ffe08a';x.beginPath();x.moveTo(A[0],A[1]);x.lineTo(B[0],B[1]);x.stroke()}x.setLineDash([]);
+ x.setLineDash([6,5]);x.lineWidth=2;for(const m of marches){const pts=m.path||[m.from,m.to];x.beginPath();pts.forEach((q,i)=>{const A=S(q);i?x.lineTo(A[0],A[1]):x.moveTo(A[0],A[1])});x.strokeStyle='#000a';x.lineWidth=4;x.stroke();x.strokeStyle=m.kind=='enemy'?'#ff6a5a':m.kind=='foreign'&&N[m.own]?N[m.own].col:'#ffe08a';x.lineWidth=2;x.stroke()}x.setLineDash([]);
  const icon=a=>a.type=='cav'?'🐎':a.type=='art'?'💣':a.type=='mg'?'🔫':a.type=='tank'?'🚜':a.role=='cap'?'🛡':a.role=='prov'?'⚑':a.role=='guard'?'★':a.exp?'⚔':'▲';
  const badge=(X,Y,t,col,sub)=>{if(X<-30||Y<-30||X>w+30||Y>h+30)return;x.font='13px sans-serif';x.textAlign='center';x.fillStyle=col;x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.rect(X-12,Y-24,24,19);x.fill();x.stroke();x.fillStyle='#fff';x.fillText(t,X,Y-9);
   if(sub){x.font='10px sans-serif';x.lineWidth=3;x.strokeStyle='#000';x.strokeText(sub,X,Y+7);x.fillText(sub,X,Y+7)}};
  const slots={};
  me.armies.forEach(a=>{if(a.mv&&marches.includes(a.mv))return;if(a.str<.05)return;const p=armyPos(a),k=Math.round(p[0]*40)+','+Math.round(p[1]*40),n=slots[k]=(slots[k]||0)+1,[X,Y]=S(p);badge(X+(n-1)*26,Y,icon(a),me.col,cam.z>=5?a.str.toFixed(1):'')});
  for(const m of marches){const[px,py,t]=mvPos(m),[X,Y]=S([px,py]),sea=m.land&&m.land[Math.min(m.land.length-1,Math.floor(t*(m.land.length-1)))],col=m.kind=='enemy'?(N[m.own]?N[m.own].col:'#c33'):me.col;
-  badge(X,Y,sea?'⛵':m.kind=='enemy'?'⚔':m.a?icon(m.a):'⚔',m.kind=='enemy'?'#a02418':col,m.kind=='enemy'?(N[m.own]?N[m.own].name.slice(0,4):''):(m.a?m.a.str.toFixed(1):''))}};
+  badge(X,Y,sea?'⛵':m.kind=='enemy'?'⚔':m.kind=='foreign'?(m.ic||'▲'):m.a?icon(m.a):'⚔',m.kind=='enemy'?'#a02418':m.kind=='foreign'?dk13(N[m.own]&&N[m.own].col):col,(m.kind=='enemy'||m.kind=='foreign')?(N[m.own]?N[m.own].name.slice(0,4):''):(m.a?m.a.str.toFixed(1):''))}};
 const ui9=ui;ui=function(){ui9();if(!me)return;const sp=sprawl();if(sp>1.05)$('stat').textContent+=` | 영토규모 ×${sp.toFixed(2)}${sprawlPen()?' ⚠ 과확장 −'+Math.round(sprawlPen()*100)+'%':''}`;
  if(!sel||me.exile||sel.o!=me.id)return;const s=$('side');if(!s||$('mvA'))return;s.insertAdjacentHTML('beforeend','<button id="mvA">군대 이동</button>');
- $('mvA').onclick=()=>{const l=me.armies.filter(a=>!a.at&&!a.mv&&!a.pendAt&&a.role!='cap'&&a.str>=.1),t=sel;ask('군대 이동: '+pname(t),'이동시킬 군대를 고르세요. 바다를 건널 때는 배로 이동합니다.',[...l.map(a=>[`${a.n} (${a.str.toFixed(1)}만)`,()=>{const m=visMove(a,t.c);log(`${a.n}, ${pname(t)}(으)로 이동 — 약 ${Math.round(m.dur)}초${m.sea?' (해상)':''}`)}]),['닫기',()=>{}]])}};
+ $('mvA').onclick=()=>{const l=me.armies.filter(a=>!a.at&&!a.mv&&!a.pendAt&&a.role!='cap'&&a.str>=.1),t=sel;ask('군대 이동: '+pname(t),'이동시킬 군대를 고르세요. 바다를 건널 때는 배로 이동합니다.',[...l.map(a=>[`${a.n} (${a.str.toFixed(1)}만)`,()=>{moveTo13(a,t)}]),['닫기',()=>{}]])}};
 
 // ===== v10: 국기 선택창 / 전 세계 소식 / 배경음악 =====
 const FLAG=(()=>{const R='#c8102e',B='#1d3f8f',W='#fff',K='#111',Y='#f2c200',G='#1a7a3a';
@@ -923,144 +923,134 @@ function colonyArmyMenu(){const best={};P.filter(p=>isColReg(p)).forEach(p=>{con
   const a=unit(`제${me.armies.filter(a=>a.exp).length+1}식민지군 (${p.n})`,0,true);a.pos=p.c;a.colony=p.n;me.armies.push(a);log(`${a.n} 창설 — 병력을 채우세요 (병력 차출 등)`);ui()}]),['닫기',()=>{}]])}
 const mil11=menus['군사'];menus['군사']=()=>[...mil11(),['식민지군 창설 (식민지에 주둔)',colonyArmyMenu]];
 
-// ===== v12: 서버 저장/복원 =====
-window.lbzSnapshot=()=>{const q=s=>[...s];
- return JSON.stringify({v:1,my:me.id,turn,pts,home0,over,war:q(war),ally:q(ally),joined:q(joined),colony:q(colony),colonyOf,asked:q(asked),rel,
-  N:JSON.parse(JSON.stringify(N,(k,v)=>k=='mv'||k=='trait'?undefined:v)),
-  P:P.map(p=>[p.o===undefined?null:p.o,+p.g.toFixed(2),p.orig===undefined?'-':p.orig]),
-  C:C.map(c=>({o:c.o===undefined?'-':c.o,g:+c.g.toFixed(2),t:c.trench||0,f:c.fort||0,b:c.build||[],gar:c.gar?c.gar.n:null,pend:c.pend?{a:c.pend.a.n,turn:c.pend.turn}:null,siege:c.siege||null}))})};
-window.lbzRestore=s=>{const d=typeof s=='string'?JSON.parse(s):s;
- for(const id in d.N)if(N[id])Object.assign(N[id],d.N[id]);
- const rl=(arr,gens)=>(arr||[]).forEach(a=>{a.mv=null;if(a.cmd)a.cmd=(gens||[]).find(g=>g[0]==a.cmd[0])||null});
- for(const n of Object.values(N)){rl(n.armies,n.gens);if(n.saved)rl(n.saved.armies,n.saved.gens)}
- d.P.forEach((v,i)=>{const p=P[i];if(!p)return;p.o=v[0];p.g=v[1];if(v[2]!=='-')p.orig=v[2]});
- d.C.forEach((v,i)=>{const c=C[i];if(!c)return;if(v.o=='-')delete c.o;else c.o=v.o;c.g=v.g;c.trench=v.t;c.fort=v.f;c.build=v.b;c.siege=v.siege;
-  c.gar=v.gar?me.armies.find(a=>a.n==v.gar)||null:null;if(c.gar)c.gar.at=c.n;c.pend=v.pend?{a:me.armies.find(a=>a.n==v.pend.a),turn:v.pend.turn}:null;if(c.pend&&!c.pend.a)c.pend=null});
- const fill=(S,a)=>{S.clear();a.forEach(x=>S.add(x))};fill(war,d.war);fill(ally,d.ally);fill(joined,d.joined);fill(colony,d.colony);fill(asked,d.asked);
- for(const k in colonyOf)delete colonyOf[k];Object.assign(colonyOf,d.colonyOf);for(const k in rel)delete rel[k];Object.assign(rel,d.rel);
- turn=d.turn;pts=d.pts;home0=d.home0;over=d.over;marches.length=0;sel=null;ui()};
+
+// ===== v13: BGM 단일화, 숫자 표기, 전 국가 군 이동 공유, 국경 통과 협상, 식민지 포기 =====
+// --- 배경음악: 한 번에 하나만 재생
+try{if(window.__lbzBGM&&window.__lbzBGM!==BGM)window.__lbzBGM.pause()}catch(e){}
+window.__lbzBGM=BGM;
+{let yielded=false,bc=null,dk=null;const tab=Math.random().toString(36).slice(2),p0=BGM.play.bind(BGM);
+ BGM.play=function(){if(typeof document!=='undefined'&&document.hidden)return Promise.resolve();yielded=false;try{bc&&bc.postMessage({t:'claim',id:tab})}catch(e){}return p0()};
+ try{bc=new BroadcastChannel('lbz-bgm');bc.onmessage=e=>{const d=e.data;if(d&&d.t=='claim'&&d.id!==tab){yielded=true;BGM.pause()}}}catch(e){}
+ try{document.addEventListener('visibilitychange',()=>{if(document.hidden)BGM.pause();else if(!yielded)BGM.play().catch(()=>{})})}catch(e){}
+ setInterval(()=>{try{BGM.muted=!!muted}catch(e){}},500);
+ const pt13=playTheme;playTheme=function(){pt13.apply(this,arguments);if(playing){BGM.volume=.08;clearTimeout(dk);dk=setTimeout(()=>{BGM.volume=.35},3700)}}}
+
+// --- 숫자 표기: 병력은 소수 한 자리, 나머지 통계는 정수
+const fmtT=s=>String(s).replace(/(\d+\.\d+)(\s*만)?/g,(m,n,w,off,str)=>{const pre=str[off-1]||'';if(/[\d.]/.test(pre))return m;if(w)return(+n).toFixed(1)+w;
+ if(pre=='×'||pre=='x'||pre=='('||str.slice(Math.max(0,off-3),off)=='지휘 ')return m;return String(Math.round(+n))});
+const fmtHTML=s=>typeof s!='string'?s:s.split(/(<[^>]*>)/).map((p,i)=>i%2?p:fmtT(p)).join('');
+function fmtDom(el){if(!el)return;try{const w=document.createTreeWalker(el,4);let n;while(n=w.nextNode()){const v=fmtT(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v}}catch(e){}}
+
+// --- 지역 조회와 경로
+let RIDX=null;
+function ridx(){if(RIDX)return RIDX;RIDX=new Map();
+ for(const p of P){let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const k of p.cells){const i=k.indexOf(','),X=+k.slice(0,i),Y=+k.slice(i+1);if(X<a)a=X;if(X>b)b=X;if(Y<c)c=Y;if(Y>d)d=Y}
+  for(let i=Math.floor(a-1);i<=Math.floor(b+1);i++)for(let j=Math.floor(c-1);j<=Math.floor(d+1);j++){const k=i+','+j;let l=RIDX.get(k);if(!l)RIDX.set(k,l=[]);l.push(p)}}
+ return RIDX}
+function regionAt(q){const l=ridx().get(Math.floor(q[0])+','+Math.floor(q[1]));if(!l)return null;x.setTransform(1,0,0,1,0,0);for(const p of l)if(x.isPointInPath(p.path,q[0],q[1]))return p;return null}
+function alongPts(pts,L,t){const tot=L[L.length-1],d=t*tot;let i=1;while(i<L.length-1&&L[i]<d)i++;const a=pts[i-1],b=pts[i],sg=L[i]-L[i-1]||1,u=Math.max(0,Math.min(1,(d-L[i-1])/sg));return[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u]}
+function crossOf(pts){const out=[];for(let s=0;s+1<pts.length;s++){const A=pts[s],B=pts[s+1],n=Math.max(2,Math.ceil(Math.hypot(B[0]-A[0],B[1]-A[1])/.4));
+ for(let i=0;i<=n;i++){const p=regionAt([A[0]+(B[0]-A[0])*i/n,A[1]+(B[1]-A[1])*i/n]);if(p&&p.o&&N[p.o]&&!out.includes(p.o))out.push(p.o)}}return out}
+function segClear(A,B,bs){const n=Math.max(2,Math.ceil(Math.hypot(B[0]-A[0],B[1]-A[1])/.4));for(let i=0;i<=n;i++){const p=regionAt([A[0]+(B[0]-A[0])*i/n,A[1]+(B[1]-A[1])*i/n]);if(p&&bs.has(p.o))return false}return true}
+// 특정 국가 영토를 피해 가는 우회 경로 (격자 A*). 없으면 null
+function detour(from,to,bs){const GS=1.5,memo=new Map(),cell=q=>[Math.floor(q[0]/GS),Math.floor(q[1]/GS)],ctr=(i,j)=>[(i+.5)*GS,(j+.5)*GS];
+ const info=(i,j)=>{const k=i+','+j;let v=memo.get(k);if(v!==undefined)return v;const c=ctr(i,j);let bl=false,land=false;
+  for(const[dx,dy]of[[0,0],[.45,.45],[-.45,.45],[.45,-.45],[-.45,-.45]]){const p=regionAt([c[0]+dx*GS,c[1]+dy*GS]);if(p){land=true;if(bs.has(p.o)){bl=true;break}}}
+  v=bl?2:land?1:0;memo.set(k,v);return v};
+ const s=cell(from),g=cell(to),kk=(i,j)=>i+','+j,gk=kk(g[0],g[1]),sk=kk(s[0],s[1]);
+ const hp=[],push=e=>{hp.push(e);let i=hp.length-1;while(i>0){const p=(i-1)>>1;if(hp[p][0]<=hp[i][0])break;[hp[p],hp[i]]=[hp[i],hp[p]];i=p}},
+  pop2=()=>{const t=hp[0],l=hp.pop();if(hp.length){hp[0]=l;let i=0;for(;;){let a=2*i+1,b=a+1,m=i;if(a<hp.length&&hp[a][0]<hp[m][0])m=a;if(b<hp.length&&hp[b][0]<hp[m][0])m=b;if(m==i)break;[hp[m],hp[i]]=[hp[i],hp[m]];i=m}}return t};
+ const gsc=new Map([[sk,0]]),par=new Map(),done=new Set(),h=(i,j)=>Math.hypot(i-g[0],j-g[1])*GS;
+ push([h(s[0],s[1]),s[0],s[1]]);let it=0,found=false;
+ while(hp.length&&it++<60000){const[,i,j]=pop2(),k=kk(i,j);if(done.has(k))continue;done.add(k);if(k==gk){found=true;break}
+  for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++){if(!di&&!dj)continue;const ni=i+di,nj=j+dj;if(ni<-130||ni>130||nj<-70||nj>70)continue;const nk=kk(ni,nj);if(done.has(nk))continue;
+   const t=nk==gk?1:info(ni,nj);if(t==2)continue;const c=gsc.get(k)+Math.hypot(di,dj)*GS*(t==0?1.6:1);if(c<(gsc.has(nk)?gsc.get(nk):1e9)){gsc.set(nk,c);par.set(nk,k);push([c+h(ni,nj),ni,nj])}}}
+ if(!found)return null;
+ const cs=[];for(let k=gk;k&&k!=sk;k=par.get(k)){const[i,j]=k.split(',').map(Number);cs.push(ctr(i,j))}cs.reverse();
+ const pts=[from,...cs,to],out=[from];let i=0;
+ while(i<pts.length-1){let j=i+1;while(j+1<pts.length&&segClear(pts[i],pts[j+1],bs))j++;out.push(pts[j]);i=j}
+ if(crossOf(out).some(k=>bs.has(k)))return null;return out}
+
+// --- 행군: 경유점을 따라 이동
+function mkMarch(from,to,via){const pts=[from,...(via||[]),to],L=[0];for(let i=1;i<pts.length;i++)L.push(L[i-1]+dist(pts[i-1],pts[i]));const tot=L[L.length-1],n=24,land=[];let w=0;
+ for(let i=0;i<=n;i++){const q=via&&via.length?alongPts(pts,L,i/n):[from[0]+(to[0]-from[0])*i/n,from[1]+(to[1]-from[1])*i/n],s=seaTest(q);land.push(s);if(s)w++}
+ const sea=w/(n+1)>.2;return{from,to,path:via&&via.length?pts:null,land,sea,dur:Math.max(4,Math.min(via&&via.length?140:100,tot*1.1*(sea?1.6:1)))}}
+function addMarch(m){m.t0=Date.now();if(!m.land){const k=mkMarch(m.from,m.to,m.path?m.path.slice(1,-1):null);m.land=k.land;m.sea=k.sea;m.path=k.path;m.dur=m.dur||k.dur}marches.push(m);if(window.v13bc)window.v13bc(m);return m}
+function visMove(a,to,via){const from=armyPos(a),k=mkMarch(from,to,via);const m=addMarch({...k,from,to,kind:'own',a,own:me.id,done:()=>{a.mv=null;a.pos=to}});a.mv=m;return m}
+window.v13bc=function(m){try{if(m.remote||!window.mpSend||!window.mpHumans||!mpHumans().length||!me)return;if(!(m.kind=='own'||m.kind=='atk'||m.kind=='enemy'))return;
+ const r2=q=>[+q[0].toFixed(2),+q[1].toFixed(2)],en=m.kind=='enemy';
+ mpSend({type:'mv',from:me.id,mv:{f:r2(m.from),to:r2(m.to),p:m.path?m.path.map(r2):null,dur:+m.dur.toFixed(1),sea:m.sea?1:0,own:en?m.own:me.id,tg:en?me.id:(m.tg||null),ic:m.kind=='own'?'▲':'⚔'}})}catch(e){console.error(e)}};
+
+// --- 국경 통과 협상
+const passOK={},passNo={},pendPass={};
+const needPass=(k,st)=>k!=me.id&&N[k]&&!ally.has(k)&&!colony.has(k)&&!war.has(k)&&me.colonyOf!=k&&!(passOK[k]>turn)&&!st.dec[k];
+const aiPass=k=>{const r=R(k),p=Math.max(.05,Math.min(.9,.08+(r.f+r.t)/250+(N[k].bloc&&N[k].bloc==me.bloc?.2:0)));return Math.random()<p};
+function declareWar(k){if(!N[k]||war.has(k))return;war.add(k);ally.delete(k);log(`<b>${N[k].name}에 선전포고! (국경 무력 통과)</b>`);notify(`⚔ ${N[k].name}에 선전포고했습니다 (국경 무력 통과)`,'lose');
+ const r=R(k);r.f=Math.max(0,r.f-25);r.t=Math.max(0,r.t-25);const b=N[k].bloc;
+ for(const n of Object.values(N)){if(n==me||n.id==k)continue;if(b&&n.bloc==b&&!ally.has(n.id)&&Math.random()<.4&&P.some(p=>p.o==n.id)){pendJoin.add(n.id+'>'+k);log(n.name+'이(가) '+N[k].name+' 측 참전을 검토 중입니다.')}}
+ if(isH(k))mpTo(k,'war')}
+function planRoute(from,to,opt,cb){
+ if(me.exile)return cb({via:null,forced:[]});
+ const st={bs:new Set(),dec:{},forced:[],path:[from,to]};
+ try{[regionAt(from),regionAt(to)].forEach(p=>{if(p&&p.o)st.dec[p.o]='here'})}catch(e){}
+ const fin=()=>cb({via:st.path.length>2?st.path.slice(1,-1):null,forced:st.forced});
+ const step=()=>{let need;try{need=crossOf(st.path).filter(k=>needPass(k,st))}catch(e){console.error(e);need=[]}
+  if(!need.length)return fin();dlg(need[0],false)};
+ const request=k=>{const nm=N[k].name,done=ok=>{if(ok){passOK[k]=turn+12;st.dec[k]='ok';notify(`✅ ${nm}이(가) 국경 통과를 승인했습니다.`,'win');step()}
+   else{passNo[k]=turn+3;notify(`🚫 ${nm}이(가) 국경 통과를 거절했습니다.`,'lose');dlg(k,true)}};
+  if(isH(k)){pendPass[k]={cb:done,tm:setTimeout(()=>{if(pendPass[k]){delete pendPass[k];done(false)}},45000)};mpTo(k,'passReq',{lab:opt.label});notify(`${nm}에 국경 통과를 요청했습니다. 응답을 기다립니다…`)}
+  else done(aiPass(k))};
+ const around=k=>{const nm=N[k].name;st.bs.add(k);st.dec[k]='around';const np=detour(from,to,st.bs);
+  if(!np){st.bs.delete(k);delete st.dec[k];return ask('우회 불가',`${nm} 영토를 피해 갈 길이 없습니다.`,[['무력으로 통과하기 (선전포고)',()=>force(k)],['취소',()=>cb(null)]])}
+  st.path=np;step()};
+ const force=k=>{st.dec[k]='force';st.forced.push(k);step()};
+ const dlg=(k,denied)=>{const nm=N[k].name,deny=passNo[k]>turn,b=[];
+  if(!denied&&!deny)b.push(['국경 통과 요구하기',()=>request(k)]);
+  b.push(['돌아가기',()=>around(k)],['무력으로 통과하기 (선전포고)',()=>force(k)],['취소',()=>cb(null)]);
+  ask('국경 통과: '+nm,`<b>${nm}</b>의 영토를 지나야 합니다.<br>${opt.label}<br>`+(denied||deny?`<b>${nm}이(가) 통과를 거절했습니다.</b> 당분간 다시 요구할 수 없습니다.<br>`:'')
+   +`• 국경 통과 요구하기: 상대가 승인하면 지나갑니다.<br>• 돌아가기: ${nm} 영토를 피해 우회합니다 (더 오래 걸립니다).<br>• 무력으로 통과하기: ${nm}에 선전포고하고 곧바로 지나갑니다.`,b)};
+ step()}
+// 진군
+launch=function(a,t){if(a.mv||a.at)return;const from=armyPos(a),to=t.c,tk=t.p?own(t):key(t);
+ planRoute(from,to,{label:`${a.n}의 ${eName(t)} 진군`},rt=>{if(!rt||a.mv||a.at)return;rt.forced.forEach(declareWar);
+  const k=mkMarch(from,to,rt.via),sec=Math.round(k.dur);a.base=from;
+  a.mv=addMarch({...k,from,to,kind:'atk',a,own:me.id,tg:tk,done:()=>{a.mv=null;a.pos=to;const cur=t.p?own(t):key(t);
+   if(cur==me.id||!war.has(cur)||a.str<.2){log(`${a.n}: ${eName(t)}의 상황이 바뀌어 전투 없이 도착했습니다.`);return}
+   round({g:battleGen,a,t,m:50,day:1,log:'원정군이 전선에 도착해 포진했습니다.'})}});
+  log(`${a.n}, ${eName(t)}(으)로 출발${k.sea?' (해상 수송)':''}${rt.via?' (우회 경로)':''} — 도착까지 약 ${sec}초`);
+  tell(tk,`⚠ ${me.name}의 ${a.n}이(가) ${eName(t)}(으)로 진군 중! 약 ${sec}초 뒤 도착${k.sea?' (해상 수송)':''}`,'lose');ui()})};
+function moveTo13(a,t){if(a.mv||a.at)return;const from=armyPos(a);
+ planRoute(from,t.c,{label:`${a.n}의 ${pname(t)} 이동`},rt=>{if(!rt||a.mv||a.at)return;rt.forced.forEach(declareWar);const m=visMove(a,t.c,rt.via);log(`${a.n}, ${pname(t)}(으)로 이동 — 약 ${Math.round(m.dur)}초${m.sea?' (해상)':''}${rt.via?' (우회 경로)':''}`);ui()})}
+
+// --- 식민지 포기
+function relQuiet(k){colony.delete(k);delete colonyOf[k];N[k].name=N[k].orig||N[k].name;P.forEach(p=>{if(p.orig==k)p.o=k});C.forEach(c=>{if(c.home==k)delete c.o})}
+function giveCol(k){if(!N[k]||!colony.has(k)||(colonyOf[k]&&colonyOf[k]!=me.id))return;const nm=N[k].orig||N[k].name;
+ if(window.mpSend&&window.mpHumans&&mpHumans().length)mpSend({type:'freeCol',from:me.id,k});
+ relQuiet(k);const r=R(k);r.f=Math.min(100,r.f+15);r.t=Math.min(100,r.t+10);notify(`🕊 식민지 ${nm}을(를) 포기했습니다. 독립국이 되었습니다.`,'win');if(sel&&key(sel)==k)sel=null;ui()}
+function confirmGive(k){const nm=N[k].orig||N[k].name;ask('식민지 포기',`<b>${nm}</b>을(를) 독립시킵니다.<br>매달 받던 자원·식량 상납이 끊기고, 이 결정은 되돌릴 수 없습니다.`,[['포기하기',()=>giveCol(k)],['취소',()=>{}]])}
+menus['식민지']=()=>[...colony].filter(k=>N[k]&&(!colonyOf[k]||colonyOf[k]==me.id)).map(k=>[`식민지 포기: ${N[k].orig||N[k].name}`,()=>confirmGive(k)]);
+INFO['식민지']=()=>colony.size?`보유 식민지 ${colony.size}곳. 포기하면 그 나라가 독립하고 상납이 끊깁니다.`:'보유한 식민지가 없습니다.';
+
+// --- 멀티플레이 메시지
+window.v13recv=function(m){
+ if(m.type=='mv'){const v=m.mv;if(!me||!v||!Array.isArray(v.f)||!Array.isArray(v.to)||!N[v.own])return true;const pt=q=>[+q[0],+q[1]];
+  addMarch({from:pt(v.f),to:pt(v.to),path:Array.isArray(v.p)&&v.p.length>1&&v.p.length<40?v.p.map(pt):null,dur:Math.max(2,Math.min(200,+v.dur||20)),sea:!!v.sea,kind:v.tg==me.id?'enemy':'foreign',own:v.own,ic:String(v.ic||'▲').slice(0,2),remote:true});return true}
+ if(m.type=='passReq'&&N[m.from]){ask('국경 통과 요청',`${N[m.from].name}이(가) ${String(m.lab||'군대').replace(/[<>&"']/g,'').slice(0,40)}을(를) 위해 우리 영토 통과를 요청합니다.`,[['승인',()=>mpTo(m.from,'passRes',{ok:1})],['거절',()=>mpTo(m.from,'passRes',{ok:0})]]);return true}
+ if(m.type=='passRes'){const p=pendPass[m.from];if(p){clearTimeout(p.tm);delete pendPass[m.from];p.cb(!!m.ok)}return true}
+ if(m.type=='freeCol'){if(N[m.k]&&colony.has(m.k)&&(!colonyOf[m.k]||colonyOf[m.k]==m.from)){relQuiet(m.k);if(m.k==me.id&&me.exile&&me.colonyOf==m.from)restore('독립','종주국이 식민지를 포기해 독립했습니다.');else notify(`🕊 ${N[m.from]?N[m.from].name:''}이(가) 식민지 ${N[m.k].orig||N[m.k].name}을(를) 포기했습니다.`,'win')}return true}
+ return false};
+
+// --- 화면 갱신, 표기 정리
+{const ui13=ui;ui=function(){ui13();if(!me)return;
+  try{if(sel&&!me.exile&&$('side')&&!$('giveCol')){const k=key(sel);if(colony.has(k)&&(!colonyOf[k]||colonyOf[k]==me.id)){$('side').insertAdjacentHTML('beforeend','<button id="giveCol">식민지 포기하기</button>');const b=$('giveCol');if(b)b.onclick=()=>confirmGive(k)}}}catch(e){console.error(e)}
+  try{$('stat').textContent=fmtT($('stat').textContent);fmtDom($('side'))}catch(e){}}}
+{const a0=ask;ask=function(t,h,b){return a0(fmtHTML(String(t)),fmtHTML(h),Array.isArray(b)?b.map(e=>Array.isArray(e)&&typeof e[0]=='string'?[fmtT(e[0]),...e.slice(1)]:e):b)}}
+{const l0=log;log=function(t){return l0(fmtHTML(t))}}
+{const n0=notify;notify=function(t,k){return n0(fmtHTML(t),k)}}
+{const w0=world;world=function(t){return w0(fmtHTML(t))}}
+function dk13(c){const m=/^#([0-9a-f]{6})$/i.exec(c||'');if(!m)return'#3a4256';const n=parseInt(m[1],16);return'#'+[16,8,0].map(s=>Math.round(((n>>s)&255)*.55).toString(16).padStart(2,'0')).join('')}
 
 if(W){load();$('msg').textContent='총지휘할 국가를 선택하세요.';
  for(const n of Object.values(N)){const b=document.createElement('button');b.innerHTML=n.name+'<br><small>'+TRAIT[n.id].name+': '+TRAIT[n.id].desc+'</small>';b.style.borderLeft='8px solid '+n.col;b.onclick=()=>start(n);$('list').append(b)}styleList()}
 else $('msg').textContent='지도를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침하세요.';
-</script><script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>
-// ★ Google 로그인을 쓰려면 Firebase 콘솔의 웹 앱 설정값을 아래에 붙여 넣으세요. 비워 두면 이 브라우저에만 저장됩니다.
-const LBZ_FIREBASE={apiKey:"AIzaSyBXgh0GbUoVmOBKWsIgHW507E-SKhval-s",authDomain:"fir-61842.firebaseapp.com",projectId:"fir-61842",appId:"1:551479806023:web:23c30ce7e7023638848962"};
-const LIB=(()=>{const cfg=LBZ_FIREBASE,on=!!(cfg.apiKey&&cfg.projectId&&window.firebase);let user=null,db=null;const ls=[];
- if(on){try{firebase.initializeApp(cfg);db=firebase.firestore();firebase.auth().onAuthStateChanged(u=>{user=u;ls.forEach(f=>f())})}catch(e){console.error(e)}}
- const get=()=>{try{return JSON.parse(localStorage.getItem('lbz_lib')||'{}')}catch(e){return{}}},set=o=>{try{localStorage.setItem('lbz_lib',JSON.stringify(o))}catch(e){}};
- const col=()=>db.collection('users').doc(user.uid).collection('servers');
- return{enabled:on,get user(){return user},onChange:f=>ls.push(f),
-  login:()=>on?firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()):Promise.reject(new Error('no config')),
-  logout:()=>on&&firebase.auth().signOut(),
-  async list(){if(on&&user){const s=await col().orderBy('savedAt','desc').get();return s.docs.map(d=>d.data())}return Object.values(get()).sort((a,b)=>b.savedAt-a.savedAt)},
-  async save(e){if(on&&user)await col().doc(e.code).set(e);else{const o=get();o[e.code]=e;set(o)}},
-  async remove(code){if(on&&user)await col().doc(code).delete();else{const o=get();delete o[code];set(o)}}}})();
-</script>
-
-<script>
-(()=>{
-const PRE='lbz1900-';let peer,isHost=false,host,conns=[],claims={},my,snap={},ready=false;
-const humans=()=>Object.keys(claims).filter(k=>k!==my),clean=s=>String(s).replace(/[<>&"']/g,'').slice(0,30);
-const state=()=>{const s={};P.forEach((p,i)=>{s['p'+i]=[p.o,+p.g.toFixed(1)]});C.forEach((c,i)=>{s['c'+i]=[c.o===undefined?'-':c.o,+c.g.toFixed(1)]});return s};
-function apply(d){for(const k in d){const[o,g]=d[k],v=(k[0]=='p'?P:C)[k.slice(1)];if(!v)continue;v.g=g;if(k[0]=='p')v.o=o;else if(o=='-')delete v.o;else v.o=o;snap[k]=JSON.stringify(d[k])}}
-function send(m){if(isHost)route(m);else host&&host.open&&host.send(m)}
-function route(m){if(m.to&&m.to!==my){conns.find(c=>c.nation==m.to)?.send(m)}else if(m.to){recv(m)}else{conns.forEach(c=>{if(c.nation!==m.from)c.send(m)});if(m.from!==my)recv(m)}}
-const to=(k,type,extra)=>send({type,to:k,from:my,...extra});
-const confirmAsk=(title,text,yes,no)=>ask(title,text,[['수락',yes],['거절',no||(()=>{})]]);
-function lock(){document.querySelectorAll('#list button').forEach((b,i)=>{const id=Object.keys(N)[i];b.disabled=!!claims[id];b.innerHTML=N[id].name+(claims[id]?' (선택됨)':'');b.onclick=()=>isHost?pick(id):host.send({type:'pick',id})})}
-const roster=()=>{conns.forEach(c=>c.send({type:'claims',claims}));if(!my)lock()};
-function pick(id,c){if(claims[id])return;if(c){if(c.nation)return;c.nation=id;claims[id]=1;c.send({type:'picked',id,state:state(),turn,claims});const jt=N[id].name+' 플레이어가 게임에 들어왔습니다.';conns.forEach(v=>{if(v!==c&&v.nation)v.send({type:'notice',t:jt,from:id,kind:'win'})});if(ready)notify(jt,'win')}else{claims[id]=1;begin(id)}roster()}
-function begin(id){my=id;start(N[id]);ready=true;snap={};const s=state();for(const k in s)snap[k]=JSON.stringify(s[k]);
- if(!isHost){$('next').disabled=true;$('next').textContent='방장이 다음 달 진행'}
- if(code){const t=document.createElement('b');t.textContent='서버 코드: '+code;$('top').prepend(t);log('서버 코드 '+code+'를 친구에게 알려주세요.')}}
-function monthly(){const hw=humans().filter(k=>war.has(k)),ha=humans().filter(k=>ally.has(k));hw.forEach(k=>war.delete(k));ha.forEach(k=>ally.delete(k));pts=2;nextBase();hw.forEach(k=>war.add(k));ha.forEach(k=>ally.add(k));ui()}
-let nextBase;
-function recv(m){const n=N[m.from],nm=n?n.name:'';if(m.type=='notice'){if(ready){notify(String(m.t).replace(/[<>&]/g,'').slice(0,140),m.kind);if(m.mv&&m.mv.f&&m.mv.to)addMarch({from:m.mv.f,to:m.mv.to,dur:+m.mv.dur||20,sea:!!m.mv.sea,kind:'enemy',own:m.from})}return}if(ready&&me.exile&&['surReq','peaceReq','war'].includes(m.type))return;
- if(m.type=='turn'){if(ready)defTurn(m);return}if(m.type=='dturn'){atkResume(m);return}
- if(m.type=='sync'){apply(m.d);if(n){n.name=clean(m.name)}if(ready){ui();if(!me.exile&&fallen(me.id))lose()}}
- else if(m.type=='month'&&ready){window.resetMonthTimer&&resetMonthTimer();turn=m.turn-1;const b=$('next');b.disabled=false;monthly();b.disabled=true}
- else if(m.type=='allyReq')confirmAsk('동맹 제안',nm+'이(가) 동맹을 제안합니다.',()=>{ally.add(m.from);playTheme(m.from);to(m.from,'allyOk')},()=>to(m.from,'msg',{t:'동맹을 거절했습니다.'}));
- else if(m.type=='allyOk'){ally.add(m.from);playTheme(m.from);war.delete(m.from);log(nm+', 동맹 수락')}
- else if(m.type=='break'){ally.delete(m.from);log(nm+'이(가) 동맹을 파기')}
- else if(m.type=='war'){war.add(m.from);ally.delete(m.from);ask('선전포고',nm+'이(가) 선전포고했습니다.',[['확인',()=>{}]]);}
- else if(m.type=='join'&&N[m.enemy])confirmAsk('참전 요청',nm+'이(가) '+N[m.enemy].name+'과의 전쟁에 참전을 요청합니다.',()=>{war.add(m.enemy);to(m.enemy,'war');to(m.from,'joinOk');to(m.from,'msg',{t:'참전했습니다.'})},()=>to(m.from,'msg',{t:'참전을 거절했습니다.'}));
- else if(m.type=='joinOk'){joined.add(m.from);notify(nm+'이(가) 참전했습니다.','win')}
- else if(m.type=='peaceReq')confirmAsk('평화 협상',nm+'이(가) 평화를 제안합니다.',()=>{war.delete(m.from);to(m.from,'peaceOk')});
- else if(m.type=='peaceOk'){war.delete(m.from);log(nm+'와(과) 평화')}
- else if(m.type=='req')confirmAsk('지원 요청',nm+'이(가) '+m.label+' 지원을 요청합니다.',()=>{if(!give(m.from,m.res))to(m.from,'msg',{t:'보낼 여유가 없습니다.'})},()=>to(m.from,'msg',{t:'지원을 거절했습니다.'}));
- else if(m.type=='give'&&ready){if(m.res=='troop')me.armies[0].str+=1;else if(['food','res'].includes(m.res))me[m.res]+=15;log(nm+'의 지원이 도착했습니다.')}
- else if(m.type=='outcome')outcome(m.L,m.W,m.k)
- else if(m.type=='surReq')confirmAsk('항복 요청',nm+'이(가) 항복을 요구합니다.',()=>to(m.from,'surOk'))
- else if(m.type=='surOk'||m.type=='surNow')ask('항복',nm+'이(가) 항복했습니다.',[['확인',()=>chooseKind(m.from)]])
- else if(m.type=='msg')log(nm+': '+clean(m.t));
- if(ready&&md.hidden)ui()}
-function give(k,r){if(r=='troop'){const a=me.armies.find(a=>a.str>=1);if(!a)return false;a.str-=1}else{if(me[r]<15)return false;me[r]-=15}to(k,'give',{res:r});log(N[k].name+'에 지원을 보냈습니다.');return true}
-window.mpHost=()=>isHost&&ready;window.mpCode=()=>code;window.mpSend=send;window.mpClient=()=>!isHost&&!!host;window.mpHumans=humans;window.mpTo=to;
-// 플레이어 국가는 AI 대신 상대가 결정
-const ui3=ui;ui=function(){ui3();if(!ready||!sel)return;const k=key(sel);if(!humans().includes(k))return;const s=$('side');
- const set=(id,f)=>{const b=$(id);if(b&&s.contains(b))b.onclick=()=>{f();ui()}};
- set('ally',()=>{to(k,'allyReq');asked.add(k);log('동맹 제안을 보냈습니다.')});
- set('dec',()=>{war.add(k);to(k,'war');log(N[k].name+'에 선전포고');});
- set('peace',()=>{to(k,'peaceReq');log('평화 제안을 보냈습니다.')});
- set('break',()=>{ally.delete(k);to(k,'break')});
- ['troop','food','res'].forEach((r,i)=>set('aid'+i,()=>{if(!give(k,r))log('지원할 물자가 부족합니다.')}))};
-const surrender0=surrender;surrender=k=>{if(humans().includes(k))log(N[k].name+'의 수도권이 무너졌습니다.');else surrender0(k)};
-const ally0=menus['동맹'];
-const allyMenu=()=>{const all=[...ally],hs=all.filter(k=>humans().includes(k));hs.forEach(k=>ally.delete(k));const base=ally0();hs.forEach(k=>ally.add(k));
- return[...base,...hs.flatMap(k=>[['troop','병력'],['food','식량'],['res','자원']].map(([r,l])=>[`${N[k].name}(플레이어)에 ${l} 요청`,()=>{to(k,'req',{res:r,label:l});log('요청을 보냈습니다.');manage()}]))]};
-menus['동맹']=allyMenu;
-setInterval(()=>{if(wait&&!humans().includes(wait.k)){const b=wait.b;wait=null;md.hidden=true;queue.length=0;log('상대 플레이어가 나가 AI가 대신 대응합니다.');if(!settle(b))aiTurn(b)}if(!ready)return;const s=state(),d={};for(const k in s){const j=JSON.stringify(s[k]);if(snap[k]!==j){d[k]=s[k];snap[k]=j}}if(Object.keys(d).length)send({type:'sync',from:my,d,name:me.name})},700);
-// 플레이어끼리의 턴 주고받기
-let wait=null,bid=0;
-PVP=b=>{const k=b.t.p?own(b.t):b.t.o;if(!humans().includes(k))return false;
- const w=wait={b,k,id:++bid};const c=C.indexOf(b.t);
- to(k,'turn',{bid:w.id,c,p:P.indexOf(b.t),m:b.m,str:b.a.str,gen:b.a.cmd[0],g:b.t.g,log:b.log});
- ask('상대의 차례',N[k].name+'의 대응을 기다리는 중…',[]);return true};
-function defTurn(m){const t=m.c>=0?C[m.c]:P[m.p];if(!t||!N[m.from])return;
- const reply=(act,add=0)=>to(m.from,'dturn',{bid:m.bid,act,add});
- ask(`내 차례: ${eName(t)} 방어전`,`${N[m.from].name}의 ${clean(m.gen)} 부대 ${(+m.str).toFixed(1)}만이 공격 중입니다.<br>수비대 ${(+m.g).toFixed(1)}만, 적의 전황 ${Math.round(m.m)}/100`,[
- ['반격',()=>reply('counter')],['진지 사수',()=>reply('hold')],
- ...me.armies.filter(a=>a.str>=.4).map(a=>[`증원: ${a.n} 절반`,()=>{const v=a.str/2;a.str-=v;reply('add',v)}]),
- ['도시를 내주고 후퇴',()=>reply('retreat')]])}
-function atkResume(m){const w=wait;if(!w||w.id!==m.bid||m.from!==w.k)return;wait=null;const b=w.b,add=Math.max(0,+m.add||0);
- if(m.act=='counter')b.m=clamp(b.m-6-Math.random()*14);else if(m.act=='hold')b.t.g*=1.05;else if(m.act=='add')b.t.g+=add;else if(m.act=='retreat')b.m=100;
- b.log={counter:'적이 반격했습니다.',hold:'적이 진지를 굳혔습니다.',add:'적 증원군이 도착했습니다.',retreat:'적이 후퇴했습니다.'}[m.act]||'';
- if(md.innerHTML.includes('상대의 차례'))md.hidden=true;if(!settle(b))round(b);else if(md.hidden)pop()}
-// 로비
-let code='';
-function lobby(){$('list').hidden=true;const l=document.createElement('div');l.innerHTML='<p><button id="mk">서버 만들기</button></p><p><input id="cd" maxlength="6" placeholder="서버 코드 6자리" style="max-width:220px"> <button id="jn">참가</button></p><p><button id="solo">혼자 하기</button></p><div id="acct"></div><div id="lib"></div>';$('start').append(l);$('msg').textContent='서버를 만들거나 코드를 입력하세요.';
- const open=()=>{l.hidden=true;$('list').hidden=false;$('msg').textContent=(code?'서버 코드: '+code+' · ':'')+'국가를 선택하세요.'};
- $('solo').onclick=open;
- const esc=s=>String(s).replace(/[<>&"']/g,'');
- const renderAcct=()=>{const a=l.querySelector('#acct');if(!a)return;a.innerHTML='';const t=document.createElement('div');t.style.cssText='margin:8px 0;font-size:13px';
-  if(!LIB.enabled){t.textContent='Google 로그인 미설정 — 서버 기록은 이 브라우저에만 저장됩니다.';a.append(t);return}
-  if(LIB.user){t.textContent=esc(LIB.user.displayName||LIB.user.email)+' 님 로그인됨 ';const b=document.createElement('button');b.textContent='로그아웃';b.onclick=()=>LIB.logout();t.append(b)}
-  else{t.textContent='로그인하면 서버 기록이 계정에 저장됩니다. ';const b=document.createElement('button');b.textContent='Google로 로그인';b.onclick=()=>LIB.login().catch(e=>{$('msg').textContent='로그인 실패: '+esc(e&&e.code||e)});t.append(b)}
-  a.append(t)};
- const renderLib=async()=>{const box=l.querySelector('#lib');if(!box)return;let list=[];try{list=await LIB.list()}catch(e){box.textContent='라이브러리를 불러오지 못했습니다: '+esc(e.code||e);return}
-  box.innerHTML='<div style="margin:6px 0;font-weight:bold">내 서버 라이브러리</div>';if(!list.length){box.innerHTML+='<div style="font-size:13px;opacity:.8">저장된 서버가 없습니다. 서버를 만들면 자동 저장됩니다.</div>';return}
-  list.forEach(e=>{const r=document.createElement('div');r.style.cssText='margin:4px 0;font-size:13px';r.textContent=`${esc(e.code)} · ${esc(e.nationName)} · ${e.turn}개월차 · ${new Date(e.savedAt).toLocaleString()} `;
-   const g=document.createElement('button');g.textContent='이어하기';g.onclick=()=>{l.hidden=true;window.lbzResume(e)};const x=document.createElement('button');x.textContent='삭제';x.onclick=async()=>{await LIB.remove(e.code);renderLib()};r.append(g,x);box.append(r)})};
- LIB.onChange(()=>{renderAcct();renderLib()});renderAcct();renderLib();
- const mkSrv=rs=>{if(!window.Peer)return $('msg').textContent='통신 모듈을 불러오지 못했습니다.';code=rs?rs.code:Array.from({length:6},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random()*32|0]).join('');$('msg').textContent='서버 만드는 중…';peer=new Peer(PRE+code);
-  peer.on('open',()=>{isHost=true;open();lock();if(rs){claims[rs.nation]=1;begin(rs.nation);lbzRestore(rs.data);snap={};const s=state();for(const k in s)snap[k]=JSON.stringify(s[k]);roster();log('저장된 서버를 불러왔습니다. (코드 '+code+')')}});peer.on('error',e=>{if(!isHost)$('msg').textContent='서버 생성 실패: '+e.type});
-  peer.on('connection',c=>{c.on('open',()=>{conns.push(c);c.send({type:'claims',claims})});
-   c.on('data',m=>{if(m.type=='pick'){if(N[m.id])pick(m.id,c)}else if(c.nation){m.from=c.nation;if(m.type!='month')route(m)}});
-   c.on('close',()=>{conns=conns.filter(v=>v!=c);if(c.nation){delete claims[c.nation];{const t=N[c.nation].name+' 플레이어가 나갔습니다. AI가 맡습니다.';if(ready)notify(t);conns.forEach(v=>{if(v.nation)v.send({type:'notice',t,from:c.nation})})};roster()}})});
-  const b=$('next'),old=b.onclick;nextBase=old;b.onclick=()=>{if(over)return;if(points()<2)return old();const t=turn;const hw=humans().filter(k=>war.has(k)),ha=humans().filter(k=>ally.has(k));hw.forEach(k=>war.delete(k));ha.forEach(k=>ally.delete(k));old();hw.forEach(k=>war.add(k));ha.forEach(k=>ally.add(k));if(turn>t)send({type:'month',from:my,turn})}};
- $('mk').onclick=()=>mkSrv();window.lbzResume=mkSrv;
- $('jn').onclick=()=>{if(!window.Peer)return $('msg').textContent='통신 모듈을 불러오지 못했습니다.';const v=$('cd').value.trim().toUpperCase();if(!v)return;$('msg').textContent='접속 중…';nextBase=$('next').onclick;peer=new Peer();
-  peer.on('error',e=>$('msg').textContent='접속 실패: 코드를 확인하세요. ('+e.type+')');
-  peer.on('open',()=>{host=peer.connect(PRE+v,{reliable:true});
-   host.on('data',m=>{if(m.type=='claims'){claims=m.claims;if(!my){code=v;open();lock()}}else if(m.type=='picked'){claims=m.claims;begin(m.id);apply(m.state);turn=m.turn;ui()}else recv(m)});
-   host.on('close',()=>{ready=false;ask('연결 끊김','방장과의 연결이 끊겼습니다.',[['처음으로',()=>location.reload()]])})})}}
-if(W)lobby();
-let lastSave='';setInterval(async()=>{if(!(isHost&&ready&&code)||me.exile)return;try{const data=window.lbzSnapshot();if(data===lastSave)return;lastSave=data;await LIB.save({code,nation:my,nationName:N[my].name,turn,savedAt:Date.now(),data})}catch(e){console.error('save',e)}},15000);
-})();
-</script>
-</body></html>
+</script></body></html>
