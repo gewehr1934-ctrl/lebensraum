@@ -1100,7 +1100,7 @@ body.tuton #side{max-height:calc(100% - 172px - 210px)!important}
  bar.innerHTML='<button id="tutSkip" hidden>⏭ 튜토리얼 건너뛰기</button><button id="tutView">📖 튜토리얼 보기</button>';document.body.append(bar);
  $('tutSkip').onclick=()=>tutEnd();$('tutView').onclick=()=>tutStart(true);
  addEventListener('keydown',tutKey,true);addEventListener('keyup',tutKey,true)}
-function tutKey(e){if(!tut.on)return;if(tut.step&&tut.step.free&&/^(Key[WASD]|Arrow)/.test(e.code))return;e.stopImmediatePropagation();e.preventDefault()}
+function tutKey(e){if(!tut.on)return;const mv=/^(Key[WASD]|Arrow)/.test(e.code);if(mv&&e.type=='keyup')return;if(tut.step&&tut.step.free&&mv)return;if(mv)keys.delete(e.code);e.stopImmediatePropagation();e.preventDefault()}
 function tutBuild(){tutDestroy();
  const sh=document.createElement('div');sh.id='tutShield';const rg=document.createElement('div');rg.id='tutRing';rg.hidden=true;
  const ch=document.createElement('div');ch.id='tutChar';
@@ -1361,6 +1361,8 @@ function monthly15(){if(!me||me.exile||over||tutBusy())return;
  if(m.type=='dipEnd'&&N[m.from]){if(m.side=='h')delMis(m.from,`${N[m.from].name}이(가) 외교단 승인을 취소했습니다.`,true);else delete HOST()[m.from];return true}
  return v0?v0(m):false}}
 setInterval(()=>{try{if(!me||tutBusy()||!window.mpSend||!mpHumans().length)return;const w=[...war].filter(k=>N[k]);const j=w.join();if(j===lastW&&++cntW%8)return;lastW=j;mpSend({type:'wars',from:me.id,w})}catch(e){}},4000);
+
+{const e0=tutEnd,s0=tutStart,n0=tutNext;tutEnd=function(){keys.clear();return e0.apply(this,arguments)};tutStart=function(){keys.clear();return s0.apply(this,arguments)};tutNext=function(){keys.clear();return n0.apply(this,arguments)}}
 
 if(W){load();$('msg').textContent='총지휘할 국가를 선택하세요.';
  for(const n of Object.values(N)){const b=document.createElement('button');b.innerHTML=n.name+'<br><small>'+TRAIT[n.id].name+': '+TRAIT[n.id].desc+'</small>';b.style.borderLeft='8px solid '+n.col;b.onclick=()=>start(n);$('list').append(b)}styleList()}
