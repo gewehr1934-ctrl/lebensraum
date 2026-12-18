@@ -1226,6 +1226,142 @@ function tutSteps(){
 // 게임 시작 훅
 {const st14=start;start=function(n){st14(n);try{INIT=lbzSnapshot()}catch(e){console.error(e)}tutUI();document.body.classList.add('tutui');setTimeout(()=>{if(tut.skipAuto){tut.skipAuto=false;return}if(!tut.on)tutStart(false)},60)}}
 
+// ===== v15: 군대 주둔지 표시 / 동맹국 지원파병 / 외교단 =====
+const AW={},HW={},misNo={};let SUPB=null,lastW='',cntW=0;
+const isHum15=k=>!!(window.mpHumans&&mpHumans().includes(k));
+const MIS=()=>(me.mis=me.mis||{}),HOST=()=>(me.host=me.host||{});
+const tutBusy=()=>!!(window.tutOn&&window.tutOn());
+
+// --- 군대가 어디에 있는지
+function whereA(a){
+ if(a.mv&&marches.includes(a.mv)){const tr=regionAt(a.mv.to);return `🚶 이동 중 → ${tr?pname(tr):'해상'}${a.mv.sea?' (해상 수송)':''}`}
+ if(a.at)return `🏰 ${a.at} 방어군으로 주둔`;
+ let p;try{p=armyPos(a)}catch(e){return '위치 불명'}
+ const r=regionAt(p);if(!r)return '🌊 해상';
+ const cn=C.filter(v=>v.p==r).sort((u,v)=>dist(u.c,p)-dist(v.c,p))[0],cc=cn&&dist(cn.c,p)<1.6?cn:null,o=cc?own(cc):r.o;
+ let tag;
+ if(o==me.id)tag=(cc&&cc.home?cc.home==me.id:r.home==me.id)?'본토':'점령지';
+ else if(o&&N[o]&&ally.has(o))tag=`동맹국 ${N[o].name}${a.stn?' · 외교단 주둔':''}`;
+ else if(o&&N[o]&&(colony.has(o)||colonyOf[o]==me.id))tag=`식민지 ${N[o].orig||N[o].name}`;
+ else if(o&&N[o]&&war.has(o))tag=`적지 ${N[o].name}`;
+ else if(o&&N[o])tag=N[o].name+' 영토';else tag='무주지';
+ return `📍 ${cc?cc.n+' · ':''}${pname(r)} (${tag})`}
+function statusHTML(){return me.armies.map(a=>`<div><b>${a.n}</b> ${a.str.toFixed(1)}만${a.cmd&&cmdOf(a)?' · '+a.cmd[0]:''}<br>&nbsp;&nbsp;${whereA(a)}</div>`).join('')||'군대가 없습니다.'}
+// 출정 창에도 주둔지를 붙인다
+{const a0=ask;ask=function(t,h,b){if(me&&Array.isArray(b)&&typeof t=='string'&&t.startsWith('출정할 원정군'))b=b.map(e=>{const a=Array.isArray(e)&&typeof e[0]=='string'&&me.armies.find(v=>e[0].startsWith(v.n+' '));return a&&!e[0].includes('📍')?[e[0]+' — '+whereA(a),...e.slice(1)]:e});return a0(t,h,b)}}
+function moveMenu(t){const l=me.armies.filter(a=>!a.at&&!a.mv&&!a.pendAt&&a.role!='cap'&&a.str>=.1);
+ const rest=me.armies.filter(a=>!l.includes(a));
+ ask('군대 이동: '+pname(t),(l.length?'이동시킬 군대를 고르세요. 각 군대의 현재 주둔지가 함께 표시됩니다. 바다를 건널 때는 배로 이동합니다.':'지금 이동시킬 수 있는 군대가 없습니다.')+(rest.length?'<br><br><b>이동할 수 없는 군대</b>'+rest.map(a=>`<div>${a.n} ${a.str.toFixed(1)}만 — ${whereA(a)}</div>`).join(''):''),
+  [...l.map(a=>[`${a.n} (${a.str.toFixed(1)}만) — ${whereA(a)}`,()=>moveTo13(a,t)]),['닫기',()=>{}]])}
+
+// --- 주둔 해제 (출정·이동 시작)
+{const am=addMarch;addMarch=function(m){if(m&&m.a&&(m.kind=='atk'||m.kind=='own'))m.a.stn=null;return am(m)}}
+
+// --- 동맹국의 전쟁
+function allyFoes(k){const s=new Set();if(AW[k])s.add(AW[k].f);(HW[k]||[]).forEach(f=>s.add(f));if(joined.has(k))war.forEach(f=>s.add(f));s.delete(me.id);s.delete(k);
+ return[...s].filter(f=>N[f]&&P.some(p=>p.o==f))}
+const supFor=foe=>[...ally].filter(k=>N[k]&&allyFoes(k).includes(foe));
+function supTargets(){const out=[];if(!sel||sel.o==me.id)return out;const cs=C.filter(c=>c.p==sel);
+ if(cs.length)cs.forEach(c=>{const f=own(c);if(f&&f!=me.id&&N[f])out.push([c,f])});else if(sel.o&&N[sel.o])out.push([sel,sel.o]);
+ return out.filter(([t,f])=>!isHum15(f)&&supFor(f).length)}
+function supMenu(t,f){const als=supFor(f);if(!als.length)return;
+ if(als.length>1)return ask('지원파병: 지원할 동맹국',`${eName(t)}을(를) 차지하면 영토를 받을 동맹국을 고르세요.`,[...als.map(k=>[N[k].name,()=>supPick(t,f,k)]),['취소',()=>{}]]);
+ supPick(t,f,als[0])}
+function supPick(t,f,al){autoCmd();const l=me.armies.filter(a=>a.exp&&!a.at&&!a.mv&&a.str>=.5&&cmdOf(a));if(!l.length)return noArmy();
+ ask(`지원파병 · ${eName(t)}`,`동맹국 <b>${N[al].name}</b>의 전쟁을 지원합니다. (적: ${N[f].name})<br>목표: ${eName(t)} (${N[f].name} 수비 ${t.g.toFixed(1)}만)<br>전투에서 이기면 점령한 영토는 <b>${N[al].name}</b>에 귀속되고, 우리는 동맹의 친밀도·신뢰도를 얻습니다.`,
+  [...l.map(a=>[`${a.n} ${a.str.toFixed(1)}만, ${a.cmd[0]} — ${whereA(a)}`,()=>launchSup(a,t,f,al)]),['취소',()=>{}]])}
+function launchSup(a,t,f,al){if(a.mv||a.at)return;const from=armyPos(a),to=t.c,had=passOK[f];passOK[f]=turn+9999;
+ const back=()=>{if(had===undefined)delete passOK[f];else passOK[f]=had};
+ planRoute(from,to,{label:`${a.n}의 ${eName(t)} 지원 진군`},rt=>{back();if(!rt||a.mv||a.at)return;rt.forced.forEach(declareWar);
+  const k=mkMarch(from,to,rt.via),sec=Math.round(k.dur);a.base=from;
+  a.mv=addMarch({...k,from,to,kind:'atk',a,own:me.id,tg:f,done:()=>{a.mv=null;a.pos=to;const cur=t.p?own(t):key(t);
+   if(cur==me.id||cur==al||cur!=f||!allyFoes(al).includes(f)||a.str<.2){log(`${a.n}: ${eName(t)}의 상황이 바뀌어 전투 없이 도착했습니다.`);return}
+   {const r=R(f);r.f=Math.max(0,r.f-8)}
+   round({g:battleGen,a,t,m:50,day:1,sup:al,log:`${a.n}이(가) ${N[al].name}군과 함께 전선에 도착했습니다. 점령지는 ${N[al].name}에 귀속됩니다.`})}});
+  log(`${a.n}, ${N[al].name} 지원을 위해 ${eName(t)}(으)로 출발${k.sea?' (해상 수송)':''}${rt.via?' (우회 경로)':''} — 도착까지 약 ${sec}초`);
+  tell(al,`🤝 ${me.name}의 ${a.n}이(가) 지원파병으로 ${eName(t)}(으)로 진군 중입니다`,'win');ui()})}
+// 지원파병 전투에서 얻은 땅은 동맹국 몫
+{const w=f=>function(b){const o=SUPB;SUPB=b&&typeof b=='object'&&b.sup?b.sup:null;try{return f.apply(this,arguments)}finally{SUPB=o}};fight=w(fight);settle=w(settle);enemyTurn=w(enemyTurn);aiTurn=w(aiTurn);win=w(win)}
+{const cp=capture;capture=function(c,by){if(SUPB&&by==me.id){const al=SUPB;by=al;try{const r=R(al);r.f=clamp(r.f+6);r.t=clamp(r.t+5)}catch(e){}notify(`🤝 지원파병 승리: ${eName(c)}이(가) ${N[al].name}에 귀속되었습니다. (친밀·신뢰 상승)`,'win')}return cp(c,by)}}
+{const tk=take;take=function(p,by){if(SUPB&&by==me.id){const al=SUPB;by=al;try{const r=R(al);r.f=clamp(r.f+6);r.t=clamp(r.t+5)}catch(e){}notify(`🤝 지원파병 승리: ${eName(p)}이(가) ${N[al].name}에 귀속되었습니다. (친밀·신뢰 상승)`,'win')}return tk(p,by)}}
+
+// --- 외교단 (동맹국 영토 주둔)
+function grantMis(k){MIS()[k]={t:turn};notify(`✅ ${N[k].name}이(가) 외교단 주둔을 승인했습니다. 그 나라 영토에 군대를 주둔시킬 수 있습니다.`,'win');ui()}
+function reqMis(k){const r=R(k);
+ if(isHum15(k)){mpTo(k,'dipReq',{});notify(`${N[k].name}에 외교단 주둔 승인을 요청했습니다. 응답을 기다립니다…`);return}
+ const p=Math.max(.05,Math.min(.92,.12+(r.f+r.t)/230+(N[k].bloc&&N[k].bloc==me.bloc?.1:0)));
+ if(Math.random()<p)grantMis(k);else{r.t=clamp(r.t-3);misNo[k]=turn+2;notify(`🚫 ${N[k].name}이(가) 외교단 주둔을 거절했습니다.`,'lose')}}
+function delMis(k,why,quiet){const had=!!MIS()[k];delete MIS()[k];
+ me.armies.filter(a=>a.stn&&a.stn.k==k).forEach(a=>{a.stn=null;try{visMove(a,capPos())}catch(e){}});
+ if(had&&!quiet&&isHum15(k))mpTo(k,'dipEnd',{side:'g'});
+ if(had)notify(`📤 ${why} 주둔군이 귀환합니다.`,'lose')}
+function stnMenu(t){const k=t.o,l=me.armies.filter(a=>!a.at&&!a.mv&&!a.pendAt&&a.role!='cap'&&a.str>=.1);
+ ask(`외교단 주둔 · ${N[k].name} ${pname(t)}`,'주둔시킬 군대를 고르세요. 주둔군은 동맹국 영토를 지키고 매달 친밀·신뢰를 높입니다.'+(l.length?'':'<br>이동 가능한 군대가 없습니다.'),
+  [...l.map(a=>[`${a.n} (${a.str.toFixed(1)}만) — ${whereA(a)}`,()=>moveStn(a,t)]),['닫기',()=>{}]])}
+function moveStn(a,t){if(a.mv||a.at)return;const from=armyPos(a),k=t.o;
+ planRoute(from,t.c,{label:`${a.n}의 ${N[k].name} ${pname(t)} 주둔`},rt=>{if(!rt||a.mv||a.at)return;rt.forced.forEach(declareWar);const m=visMove(a,t.c,rt.via),d=m.done;
+  m.done=()=>{d();if(t.o==k&&ally.has(k)&&MIS()[k]){a.stn={k,r:P.indexOf(t)};notify(`🤝 ${a.n}이(가) ${N[k].name} ${pname(t)}에 주둔을 시작했습니다.`,'win')}else log(`${a.n}: ${pname(t)}의 사정이 바뀌어 주둔하지 못했습니다.`)};
+  log(`${a.n}, ${N[k].name} ${pname(t)}(으)로 출발 — 약 ${Math.round(m.dur)}초${m.sea?' (해상)':''}`);ui()})}
+function dipUnitMenu(){const ks=Object.keys(MIS()).filter(k=>ally.has(k)&&N[k]);
+ if(!ks.length)return ask('외교단 창설','외교단 주둔을 승인한 동맹국이 없습니다. 「동맹」 메뉴에서 먼저 외교단 파견을 요청하세요.',[['닫기',()=>{}]]);
+ ask('외교단 창설 (자원 10, 식량 5)','주둔시킬 동맹국을 고르세요.',[...ks.map(k=>[N[k].name,()=>dipRegion(k)]),['닫기',()=>{}]])}
+function dipRegion(k){const cp=capPos(),l=P.filter(p=>p.o==k).sort((a,b)=>(a.n==N[k].cap?-1e3:dist(a.c,cp))-(b.n==N[k].cap?-1e3:dist(b.c,cp))).slice(0,10);
+ ask(`외교단 창설: ${N[k].name}`,'주둔시킬 지역을 고르세요. 병력은 창설 후 「병력 차출」 등으로 채웁니다.',[...l.map(p=>[pname(p),()=>{if(me.res<10||me.food<5){log('자원이 부족합니다.');return}me.res-=10;me.food-=5;
+  const a=unit(`제${me.armies.filter(v=>v.dip).length+1}외교단 (${N[k].name} ${pname(p)})`,0,true);a.dip=1;a.pos=p.c;a.stn={k,r:P.indexOf(p)};me.armies.push(a);log(`${a.n} 창설 — 병력을 채우세요.`);ui()}]),['닫기',()=>{}]])}
+{const m0=menus['군사'];menus['군사']=()=>[...m0(),['군대 주둔 현황',()=>ask('군대 주둔 현황',statusHTML(),[['닫기',()=>{}]])],['외교단 창설 (동맹국 영토에 주둔)',dipUnitMenu]]}
+{const m0=menus['동맹'];menus['동맹']=()=>[...m0(),
+ ...[...ally].filter(k=>N[k]).flatMap(k=>{const o=[];
+  if(MIS()[k]){const n=me.armies.filter(a=>a.stn&&a.stn.k==k).length;o.push([`🤝 ${N[k].name} 외교단 주둔 중 (주둔군 ${n}개) — 해체`,()=>ask('외교단 해체',`${N[k].name}의 외교단을 해체하고 주둔군을 불러들입니다.`,[['해체',()=>{delMis(k,`${N[k].name} 외교단을 해체했습니다.`);manage()}],['취소',()=>{}]])])}
+  else o.push(item(`외교단 파견 요청: ${N[k].name}`,10,0,()=>{did.add('mis'+k+turn);reqMis(k)},1,misNo[k]>turn||did.has('mis'+k+turn)));
+  const fs=allyFoes(k);if(fs.length)o.push([`⚔ ${N[k].name}: ${fs.map(f=>N[f].name).join(', ')}와 교전 중 (영토 선택 → 지원파병)`,()=>{},true]);return o}),
+ ...Object.keys(HOST()).filter(k=>N[k]).map(k=>[`외교단 승인 취소: ${N[k].name}`,()=>{mpTo(k,'dipEnd',{side:'h'});delete HOST()[k];manage()}])]}
+
+// --- 화면: 선택한 지역에 지원파병 / 외교단 주둔 버튼
+{const u0=ui;ui=function(){u0();if(!me||!sel||me.exile||tutBusy())return;const s=$('side');if(!s||s.hidden)return;
+ const mv=$('mvA');if(mv)mv.onclick=()=>moveMenu(sel);
+ if($('v15box'))return;let h='';const k=sel.o;
+ if(k&&k!=me.id&&N[k]&&ally.has(k)){if(MIS()[k])h+='<button id="stnA">외교단 주둔 (군대 보내기)</button>';const fs=allyFoes(k);if(fs.length)h+=`<div>⚔ 교전 중: ${fs.map(f=>N[f].name).join(', ')}</div>`}
+ const tg=supTargets();tg.forEach(([t,f],i)=>{const al=supFor(f);h+=`<button class="war" id="sup${i}">지원파병: ${eName(t)} (${al.length>1?'동맹국':N[al[0]].name} 귀속)</button>`});
+ if(!h)return;s.insertAdjacentHTML('beforeend',`<div id="v15box">${h}</div>`);
+ const b=$('stnA');if(b)b.onclick=()=>stnMenu(sel);tg.forEach(([t,f],i)=>{const e=$('sup'+i);if(e)e.onclick=()=>supMenu(t,f)})}}
+
+// --- 매달 처리: 동맹국의 전쟁, 외교단
+function startAW(k){const cand=[];
+ for(const f of Object.keys(N)){if(f==me.id||f==k||ally.has(f)||colony.has(f)||isHum15(f)||!N[f])continue;
+  if(P.filter(p=>p.o==f).length<4)continue;if(!P.some(p=>p.o==f&&[...p.nb].some(q=>q.o==k)))continue;cand.push([f,war.has(f)?3:1])}
+ if(!cand.length)return;let t=cand.reduce((s,c)=>s+c[1],0)*Math.random(),f=cand[0][0];for(const c of cand){t-=c[1];if(t<=0){f=c[0];break}}
+ AW[k]={f,t:turn};notify(`⚔ 동맹국 ${N[k].name}이(가) ${N[f].name}와 전쟁을 시작했습니다! 적 영토를 선택해 「지원파병」으로 도울 수 있습니다. (점령지는 ${N[k].name}에 귀속)`,'win')}
+function monthly15(){if(!me||me.exile||over||tutBusy())return;
+ for(const k of [...ally]){if(!N[k]||isHum15(k)||AW[k])continue;if(Math.random()<.2)startAW(k)}
+ for(const k of Object.keys(AW)){const w=AW[k];
+  if(!ally.has(k)||!N[k]||!N[w.f]||ally.has(w.f)||colony.has(w.f)||isHum15(w.f)){delete AW[k];continue}
+  const fp=P.filter(p=>p.o==w.f),kp=P.filter(p=>p.o==k);
+  if(fp.length<=2||kp.length<=3){delete AW[k];notify(`🏁 ${N[k].name}와 ${N[w.f].name}의 전쟁이 끝났습니다.`);continue}
+  if(Math.random()<.3){const l=fp.filter(p=>p.n!=N[w.f].cap&&[...p.nb].some(q=>q.o==k));if(l.length)take(l[Math.random()*l.length|0],k)}
+  if(Math.random()<.22&&kp.length>4){const l=kp.filter(p=>p.n!=N[k].cap&&[...p.nb].some(q=>q.o==w.f));
+   if(l.length){const p=l[Math.random()*l.length|0],a=me.armies.find(v=>v.stn&&v.stn.k==k&&P[v.stn.r]===p&&v.str>=.3);
+    if(a){if(Math.random()<Math.min(.9,.55+a.str/12)){a.str=+(a.str*.9).toFixed(2);const r=R(k);r.f=clamp(r.f+6);r.t=clamp(r.t+6);notify(`🛡 ${a.n}이(가) ${N[k].name}의 ${pname(p)}을(를) 사수했습니다 (${N[w.f].name}군 격퇴)`,'win')}
+     else{a.str=+(a.str*.7).toFixed(2);notify(`💥 ${a.n}의 방어에도 ${N[k].name}의 ${pname(p)}이(가) 함락되었습니다`,'lose');take(p,w.f)}}
+    else if(Math.random()<.5)take(p,w.f)}}
+  if(turn-w.t>=4&&Math.random()<.12){delete AW[k];notify(`🕊 ${N[k].name}와 ${N[w.f].name}가 휴전했습니다.`)}}
+ for(const k of Object.keys(MIS())){if(!ally.has(k)||!N[k]){delMis(k,`${N[k]?N[k].name:''}와의 동맹이 해소되어 외교단이 철수합니다.`,true);continue}
+  const r=R(k);if(!isHum15(k)&&(r.f<25||r.t<25)){delMis(k,`${N[k].name}이(가) 관계 악화로 외교단 승인을 철회했습니다.`);continue}
+  me.armies.filter(a=>a.stn&&a.stn.k==k&&!(P[a.stn.r]&&P[a.stn.r].o==k)).forEach(a=>{a.stn=null;notify(`📤 ${a.n}: 주둔지를 잃어 귀환합니다.`,'lose');try{visMove(a,capPos())}catch(e){}});
+  const n=me.armies.filter(a=>a.stn&&a.stn.k==k&&a.str>=.1).length;if(n){r.f=clamp(r.f+Math.min(2,n));r.t=clamp(r.t+1)}}}
+{const n0=$('next').onclick;$('next').onclick=()=>{const t=turn;n0();if(turn==t||!me)return;try{monthly15()}catch(e){console.error(e)}ui()}}
+
+// --- 저장/복원, 멀티플레이
+{const s0=window.lbzSnapshot,r0=window.lbzRestore;if(s0&&r0){window.lbzSnapshot=()=>{const d=JSON.parse(s0());d.aw=JSON.parse(JSON.stringify(AW));return JSON.stringify(d)};
+ window.lbzRestore=s=>{const d=typeof s=='string'?JSON.parse(s):s;for(const k in AW)delete AW[k];Object.assign(AW,d.aw||{});return r0(d)}}}
+{const v0=window.v13recv;window.v13recv=function(m){
+ if(m.type=='wars'){if(N[m.from])HW[m.from]=(Array.isArray(m.w)?m.w:[]).filter(k=>N[k]).slice(0,20);return true}
+ if(m.type=='dipReq'&&N[m.from]){const nm=N[m.from].name;if(!ally.has(m.from)){mpTo(m.from,'dipRes',{ok:0});return true}
+  ask('외교단 주둔 요청',`${nm}이(가) 우리 영토에 자국 군대를 주둔시킬 외교단 파견을 요청합니다.`,[['승인',()=>{HOST()[m.from]={t:turn};mpTo(m.from,'dipRes',{ok:1})}],['거절',()=>mpTo(m.from,'dipRes',{ok:0})]]);return true}
+ if(m.type=='dipRes'&&N[m.from]){if(m.ok&&ally.has(m.from))grantMis(m.from);else notify(`🚫 ${N[m.from].name}이(가) 외교단 주둔을 거절했습니다.`,'lose');return true}
+ if(m.type=='dipEnd'&&N[m.from]){if(m.side=='h')delMis(m.from,`${N[m.from].name}이(가) 외교단 승인을 취소했습니다.`,true);else delete HOST()[m.from];return true}
+ return v0?v0(m):false}}
+setInterval(()=>{try{if(!me||tutBusy()||!window.mpSend||!mpHumans().length)return;const w=[...war].filter(k=>N[k]);const j=w.join();if(j===lastW&&++cntW%8)return;lastW=j;mpSend({type:'wars',from:me.id,w})}catch(e){}},4000);
+
 if(W){load();$('msg').textContent='총지휘할 국가를 선택하세요.';
  for(const n of Object.values(N)){const b=document.createElement('button');b.innerHTML=n.name+'<br><small>'+TRAIT[n.id].name+': '+TRAIT[n.id].desc+'</small>';b.style.borderLeft='8px solid '+n.col;b.onclick=()=>start(n);$('list').append(b)}styleList()}
 else $('msg').textContent='지도를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침하세요.';
